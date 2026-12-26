@@ -315,8 +315,10 @@ end
 
 	You can safely yield within the executor function and it will not block the creating thread.
 
+	Calling `resolve` or `reject` does not immediately stop the executor. Use `return` after either call if you need to skip subsequent work.
+
 	```lua
-	local myFunction()
+	local function myFunction()
 		return Promise.new(function(resolve, reject, onCancel)
 			wait(1)
 			resolve("Hello world!")
