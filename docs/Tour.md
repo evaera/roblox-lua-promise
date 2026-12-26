@@ -21,6 +21,24 @@ end
 myFunction():andThen(print)
 ```
 
+Calling `resolve` or `reject` does not return from the executor. Use an explicit `return` when the rest of the executor should run only on another path. For example, a cache hit should skip the load:
+
+```lua
+local function getAsset(id)
+	return Promise.new(function(resolve, reject)
+		local cached = cache[id]
+		if cached ~= nil then
+			resolve(cached)
+			return
+		end
+
+		resolve(loadAsset(id))
+	end)
+end
+```
+
+Without the `return`, `loadAsset(id)` would still run even though the second call to `resolve` would be ignored. The same rule applies after `reject`. A bare `return` exits the executor without changing the Promise's result.
+
 Another example which resolves a Promise after the first time an event fires:
 
 :::tip
@@ -28,7 +46,7 @@ There's actually a built-in function called [Promise.fromEvent](/api/Promise#fro
 :::
 
 ```lua
-local myFunction()
+local function myFunction()
 	return Promise.new(function(resolve, reject, onCancel)
 		local connection
 
@@ -49,7 +67,7 @@ myFunction():andThen(print)
 If you just want to wrap a single value in a Promise, you can use [Promise.resolve](/api/Promise#resolve):
 
 ```lua
-local myFunction()
+local function myFunction()
 	return Promise.resolve("Hello world!")
 end
 
