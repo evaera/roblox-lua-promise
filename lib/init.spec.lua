@@ -868,6 +868,76 @@ return function()
 			end).to.throw()
 		end)
 
+		it("should ignore holes in the array", function()
+			local resolveFirst, resolveThird
+
+			local first = Promise.new(function(resolve)
+				resolveFirst = resolve
+			end)
+
+			local third = Promise.new(function(resolve)
+				resolveThird = resolve
+			end)
+
+			local promises = { first, nil, third }
+			local combinedPromise = Promise.all(promises)
+
+			expect(combinedPromise:getStatus()).to.equal(Promise.Status.Started)
+
+			resolveThird(3)
+			expect(combinedPromise:getStatus()).to.equal(Promise.Status.Started)
+
+			resolveFirst(1)
+
+			local success, result = combinedPromise:_unwrap()
+
+			expect(success).to.equal(true)
+			expect(result).to.be.a("table")
+			expect(#result).to.equal(2)
+			expect(result[1]).to.equal(1)
+			expect(result[2]).to.equal(3)
+		end)
+
+		it("should ignore holes when the array is sparse", function()
+			local resolveFunctions = {}
+
+			local promises = {}
+			promises[5] = Promise.new(function(resolve)
+				resolveFunctions[5] = resolve
+			end)
+			promises[1] = Promise.new(function(resolve)
+				resolveFunctions[1] = resolve
+			end)
+			promises[3] = Promise.new(function(resolve)
+				resolveFunctions[3] = resolve
+			end)
+
+			local combinedPromise = Promise.all(promises)
+
+			resolveFunctions[5](5)
+			resolveFunctions[1](1)
+			resolveFunctions[3](3)
+
+			local success, result = combinedPromise:_unwrap()
+
+			expect(success).to.equal(true)
+			expect(combinedPromise:getStatus()).to.equal(Promise.Status.Resolved)
+			expect(#result).to.equal(3)
+			expect(result[1]).to.equal(1)
+			expect(result[2]).to.equal(3)
+			expect(result[3]).to.equal(5)
+		end)
+
+		it("should ignore leading and trailing holes", function()
+			local combinedPromise = Promise.all({ nil, Promise.resolve(2), nil, nil })
+			local success, result = combinedPromise:_unwrap()
+
+			expect(success).to.equal(true)
+			expect(combinedPromise:getStatus()).to.equal(Promise.Status.Resolved)
+			expect(#result).to.equal(1)
+			expect(result[1]).to.equal(2)
+		end)
+
 		it("should wait for all promises to be resolved and return their values", function()
 			local resolveFunctions = {}
 
@@ -1390,6 +1460,19 @@ return function()
 			expect(#p._values[1]).to.equal(2)
 			expect(p._values[1][1]).to.equal(1)
 			expect(p._values[1][2]).to.equal(2)
+		end)
+
+		it("should ignore holes in the array", function()
+			local p = Promise.some({
+				Promise.resolve(1),
+				nil,
+				Promise.resolve(3),
+			}, 2)
+
+			expect(p:getStatus()).to.equal(Promise.Status.Resolved)
+			expect(#p._values[1]).to.equal(2)
+			expect(p._values[1][1]).to.equal(1)
+			expect(p._values[1][2]).to.equal(3)
 		end)
 
 		it("should cancel promises if it is cancelled", function()
