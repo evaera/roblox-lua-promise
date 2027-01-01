@@ -488,14 +488,30 @@ function Promise._all(traceback, promises, amount)
 
 	-- We need to check that each value is a promise here so that we can produce
 	-- a proper error rather than a rejected promise with our error.
+	-- Collect the array-indexed promises into a dense list in ascending index
+	-- order so that holes in the array are ignored deterministically.
+	local indexedPromises = {}
+	local promiseIndices = {}
 	for i, promise in pairs(promises) do
 		if not Promise.is(promise) then
 			error(string.format(ERROR_NON_PROMISE_IN_LIST, "Promise.all", tostring(i)), 3)
 		end
+
+		if type(i) == "number" and i % 1 == 0 and i >= 1 then
+			indexedPromises[i] = promise
+			table.insert(promiseIndices, i)
+		end
+	end
+
+	table.sort(promiseIndices)
+
+	local promiseList = {}
+	for _, i in ipairs(promiseIndices) do
+		table.insert(promiseList, indexedPromises[i])
 	end
 
 	-- If there are no values then return an already resolved promise.
-	if #promises == 0 or amount == 0 then
+	if #promiseList == 0 or amount == 0 then
 		return Promise.resolve({})
 	end
 
@@ -530,7 +546,7 @@ function Promise._all(traceback, promises, amount)
 				resolvedValues[resolvedCount] = ...
 			end
 
-			if resolvedCount >= (amount or #promises) then
+			if resolvedCount >= (amount or #promiseList) then
 				done = true
 				resolve(resolvedValues)
 				cancel()
@@ -541,13 +557,13 @@ function Promise._all(traceback, promises, amount)
 
 		-- We can assume the values inside `promises` are all promises since we
 		-- checked above.
-		for i, promise in ipairs(promises) do
+		for i, promise in ipairs(promiseList) do
 			newPromises[i] = promise:andThen(function(...)
 				resolveOne(i, ...)
 			end, function(...)
 				rejectedCount = rejectedCount + 1
 
-				if amount == nil or #promises - rejectedCount < amount then
+				if amount == nil or #promiseList - rejectedCount < amount then
 					cancel()
 					done = true
 
